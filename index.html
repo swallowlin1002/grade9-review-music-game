@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>靈魂旋律：時空音樂鎖 - 最終穩定版</title>
+    <!-- 加載必要資源 (React 18, Tailwind, Lucide) -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #020617; 
+            margin: 0;
+            color: white;
+            overflow-x: hidden;
+        }
+        #loading-screen {
+            position: fixed; inset: 0;
+            background: #020617;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 9999;
+        }
+        .spinner {
+            width: 50px; height: 50px;
+            border: 5px solid rgba(99, 102, 241, 0.2);
+            border-top: 4px solid #6366f1;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        ::-webkit-scrollbar { width: 0; background: transparent; }
+        .puzzle-piece { transition: transform 0.2s ease; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="loading-screen">
+        <div class="spinner"></div>
+        <div style="color:#6366f1; font-weight:bold; letter-spacing:2px;">守護者系統初始化中...</div>
+    </div>
+    <div id="root"></div>
+
+    <script>
+        window.onload = function() {
+            const h = React.createElement;
+            const { useState, useEffect, useRef } = React;
+
+            document.getElementById('loading-screen').style.display = 'none';
+
+            const TOTAL_TIME_SECONDS = 30 * 60; 
+            const POINTS_PER_Q = 10;
+            const shuffleArray = (array) => [...array].sort(() => Math.random() - 0.5);
+
+            // --- 題目資料庫 ---
+            const GAME_LEVELS = [
+                {
+                    id: 1, title: "第一關：時空密碼", type: "input",
+                    instruction: "觀察音符拍數與指法，輸入二位數密鑰（如：2B）。共 20 題。",
+                    questions: [
+                        { q: "密鑰組合 01", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSRsPDaEuv0UeCfjSEAyHSGzkWzzzsGF_6upQ&s", fImg: "https://image2url.com/r2/default/images/1775391332692-ada12fef-0bc0-4d92-94c9-0ad84b34fb38.png", ans: "2B" },
+                        { q: "密鑰組合 02", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNnpT5R_uZ4MMFxbMh8xY9bqXroa64wuHz7g&s", fImg: "https://image2url.com/r2/default/images/1775391091110-4698524e-1e8f-47f2-9bc9-3515ba66153b.png", ans: "4G" },
+                        { q: "密鑰組合 03", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQq_1SjLaQmXqWRrAU7S6-AhMG2M4rSC2BZVA&s", fImg: "https://image2url.com/r2/default/images/1775391152838-0ed80565-cfe9-414f-8c97-06b67f327821.png", ans: "1A" },
+                        { q: "密鑰組合 04", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTR9T6W-ojQxnkNwu4FNjc4uCfVLZhVWYpatw&s", fImg: "https://image2url.com/r2/default/images/1775390622761-9e7e1ebe-ecb5-44cc-93d5-ccc62219b11f.png", ans: "3C" },
+                        { q: "密鑰組合 05", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQrca1tBxDRBBiHMwFwz9Q96ufsw6u7T5VLNw&s", fImg: "https://image2url.com/r2/default/images/1775391332692-ada12fef-0bc0-4d92-94c9-0ad84b34fb38.png", ans: "1A" },
+                        { q: "密鑰組合 06", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQq_1SjLaQmXqWRrAU7S6-AhMG2M4rSC2BZVA&s", fImg: "https://image2url.com/r2/default/images/1775391821820-769e22cb-9098-4ee8-bfde-74a10c04f659.png", ans: "1E" },
+                        { q: "密鑰組合 07", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSkyZOkQ-jEI4LjeeWV_eASPTN7UI5U28ZEuw&s", fImg: "https://image2url.com/r2/default/images/1775391859490-d21ce606-4f40-4f40-9242-e9b0de3dca87.png", ans: "0.5D" },
+                        { q: "密鑰組合 08", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSRsPDaEuv0UeCfjSEAyHSGzkWzzzsGF_6upQ&s", fImg: "https://image2url.com/r2/default/images/1775391894524-1fe3f5c3-ea40-46eb-aa5e-3b0b59d5bae0.png", ans: "2B" },
+                        { q: "密鑰組合 09", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQq_1SjLaQmXqWRrAU7S6-AhMG2M4rSC2BZVA&s", fImg: "https://image2url.com/r2/default/images/1775391945110-19e81d71-2577-47c6-a715-06d88b35f68b.png", ans: "1C" },
+                        { q: "密鑰組合 10", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNnpT5R_uZ4MMFxbMh8xY9bqXroa64wuHz7g&s", fImg: "https://image2url.com/r2/default/images/1775391982230-91b71dba-75d4-46fe-8a38-3767dda1cf28.png", ans: "4F" },
+                        { q: "密鑰組合 11", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSqwvec23EpVtcxNESDLZ2G2BXaelFMZbJXag&s", fImg: "https://image2url.com/r2/default/images/1775398810369-f39a973f-30fb-4b79-bf5c-c9fff8052491.png", ans: "1G" },
+                        { q: "密鑰組合 12", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQq_1SjLaQmXqWRrAU7S6-AhMG2M4rSC2BZVA&s", fImg: "https://image2url.com/r2/default/images/1775398847183-066e24c1-7d25-4ed0-b78e-a5c9924c204a.png", ans: "1D" },
+                        { q: "密鑰組合 13", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSRsPDaEuv0UeCfjSEAyHSGzkWzzzsGF_6upQ&s", fImg: "https://image2url.com/r2/default/images/1775398879453-d515cea8-eeae-408d-9031-a9bdce2e5eb7.png", ans: "2E" },
+                        { q: "密鑰組合 14", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSqwvec23EpVtcxNESDLZ2G2BXaelFMZbJXag&s", fImg: "https://image2url.com/r2/default/images/1775391945110-19e81d71-2577-47c6-a715-06d88b35f68b.png", ans: "1C" },
+                        { q: "密鑰組合 15", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNnpT5R_uZ4MMFxbMh8xY9bqXroa64wuHz7g&s", fImg: "https://image2url.com/r2/default/images/1775391982230-91b71dba-75d4-46fe-8a38-3767dda1cf28.png", ans: "4F" },
+                        { q: "密鑰組合 16", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTR9T6W-ojQxnkNwu4FNjc4uCfVLZhVWYpatw&s", fImg: "https://image2url.com/r2/default/images/1775398810369-f39a973f-30fb-4b79-bf5c-c9fff8052491.png", ans: "3G" },
+                        { q: "密鑰組合 17", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSkyZOkQ-jEI4LjeeWV_eASPTN7UI5U28ZEuw&s", fImg: "https://image2url.com/r2/default/images/1775398847183-066e24c1-7d25-4ed0-b78e-a5c9924c204a.png", ans: "0.5D" },
+                        { q: "密鑰組合 18", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSqwvec23EpVtcxNESDLZ2G2BXaelFMZbJXag&s", fImg: "https://image2url.com/r2/default/images/1775398879453-d515cea8-eeae-408d-9031-a9bdce2e5eb7.png", ans: "1E" },
+                        { q: "密鑰組合 19", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQrca1tBxDRBBiHMwFwz9Q96ufsw6u7T5VLNw&s", fImg: "https://image2url.com/r2/default/images/1775391945110-19e81d71-2577-47c6-a715-06d88b35f68b.png", ans: "1C" },
+                        { q: "密鑰組合 20", nImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSqwvec23EpVtcxNESDLZ2G2BXaelFMZbJXag&s", fImg: "https://image2url.com/r2/default/images/1775391982230-91b71dba-75d4-46fe-8a38-3767dda1cf28.png", ans: "1F" }
+                    ]
+                },
+                {
+                    id: 2, title: "第二關：幻音獵人", type: "choice",
+                    instruction: "觀察影像，歸類正確樂器家族。共 10 題。",
+                    questions: [
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRN83f55dqinvgLDLQDYG4NZzArESSKJgtzUg&s", options: ["銅管", "木管", "弦樂", "打擊"], ans: "銅管" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://en.pimg.jp/072/620/714/1/72620714.jpg", options: ["木管", "銅管", "鍵盤", "打擊"], ans: "木管" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ4xMJG0nRfw3FDkGP_ndMEmA8nuShqjv0LYg&s", options: ["打擊", "弦樂", "木管", "鍵盤"], ans: "打擊" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTEv0Raq-vdOMRV4-x29mBqGWiYtEd7kroDuQ&s", options: ["鍵盤", "弦樂", "打擊", "木管"], ans: "鍵盤" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTrXm2kUycmsK_c_WKBdwY4JMCg6HjcFpGrQw&s", options: ["弦樂", "打擊", "木管", "銅管"], ans: "弦樂" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQY-3_oPQjbKVHAtk34rakF5ixltM-_VC8H2Q&s", options: ["木管", "銅管", "鍵盤", "打擊"], ans: "木管" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://www.shutterstock.com/image-vector/majestic-pipe-organ-instrument-ready-260nw-2675872273.jpg", options: ["鍵盤", "木管", "銅管", "弦樂"], ans: "鍵盤" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT3AFy5mgXt3Rpaj4uUe54tif-n1ryJ6RI0vw&s", options: ["打擊", "木管", "弦樂", "鍵盤"], ans: "打擊" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://t10.pimg.jp/136/939/130/1/136939130.jpg", options: ["銅管", "弦樂", "打擊", "木管"], ans: "銅管" },
+                        { q: "此樂器屬於哪個家族？", iImg: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS5NQjxdiEc92Ns9HlPsvdYU99fXFK2WBm0-A&s", options: ["弦樂", "打擊", "木管", "鍵盤"], ans: "弦樂" }
+                    ]
+                },
+                {
+                    id: 3, title: "第三關：巨匠檔案", type: "puzzle_choice",
+                    instruction: "修復肖像，完成後才會解鎖題目。共 10 題。",
+                    questions: [
+                        { name: "巴赫", img: "https://bonart.com.tw/wp-content/uploads/bach.jpg", story: "德國巴洛克大師，音樂之父。", q: "誰被尊稱為「音樂之父」？", options: ["巴赫", "韓德爾", "海頓", "帕海貝爾"], ans: "巴赫" },
+                        { name: "貝多芬", img: "https://upload.wikimedia.org/wikipedia/commons/d/de/BeethovenFXD.jpg", story: "德國樂聖，克服耳疾與失聰。", q: "被尊稱為「樂聖」的是誰？", options: ["貝多芬", "莫札特", "李斯特", "海頓"], ans: "貝多芬" },
+                        { name: "蕭邦", img: "https://image2url.com/r2/default/images/1775523927324-77ec0469-1c30-4857-b07e-0c815467ac12.jpeg", story: "波蘭鋼琴詩人，愛國色彩濃厚。", q: "被譽為「鋼琴詩人」的大師？", options: ["蕭邦", "李斯特", "舒伯特", "孟德爾頌"], ans: "蕭邦" },
+                        { name: "莫札特", img: "https://upload.wikimedia.org/wikipedia/commons/1/1e/Wolfgang-amadeus-mozart_1.jpg", story: "奧地利音樂神童。", q: "寫下《小星星變奏曲》的天才？", options: ["莫札特", "海頓", "舒伯特", "貝多芬"], ans: "莫札特" },
+                        { name: "李斯特", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRwkuOqf0AGd_2LcnMzkZYNcGGq6dIvcLzf1g&s", story: "匈牙利鋼琴之王，技巧極致。", q: "被譽為「鋼琴之王」的大師？", options: ["李斯特", "蕭邦", "韓德爾", "巴赫"], ans: "李斯特" },
+                        { name: "孟德爾頌", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Felix_Mendelssohn_Bartholdy_by_Eduard_Magnus_%281833%29.jpg/960px-Felix_Mendelssohn_Bartholdy_by_Eduard_Magnus_%281833%29.jpg", story: "作品《結婚進行曲》。", q: "代表作為《結婚進行曲》？", options: ["孟德爾頌", "舒伯特", "巴赫", "海頓"], ans: "孟德爾頌" },
+                        { name: "海頓", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/05/Joseph_Haydn.jpg/960px-Joseph_Haydn.jpg", story: "交響曲之父。", q: "譽為「交響曲之父」？", options: ["海頓", "莫札特", "貝多芬", "蕭邦"], ans: "海頓" },
+                        { name: "韋瓦第", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bd/Vivaldi.jpg/250px-Vivaldi.jpg", story: "紅髮神父，《四季》。", q: "寫下《四季》的作曲家是？", options: ["韋瓦第", "巴赫", "韓德爾", "舒伯特"], ans: "韋瓦第" },
+                        { name: "韓德爾", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQZhLIkyujJE-pX9fFJQFgUmGLPF3APB8qwqA&s", story: "神劇《彌賽亞》。", q: "代表作《彌賽亞》的是誰？", options: ["韓德爾", "巴赫", "海頓", "貝多芬"], ans: "韓德爾" },
+                        { name: "舒伯特", img: "https://upload.wikimedia.org/wikipedia/commons/0/0d/Franz_Schubert_by_Wilhelm_August_Rieder_1875.jpg", story: "藝術歌曲之王。", q: "「藝術歌曲之王」指的是誰？", options: ["舒伯特", "孟德爾頌", "蕭邦", "韋瓦第"], ans: "舒伯特" }
+                    ]
+                },
+                {
+                    id: 4, title: "第四關：樂器聽辨", type: "vomo",
+                    instruction: "點擊按鈕開啟 Vomo 聽辨頻譜。共 10 題。",
+                    questions: [
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/9e5c0633356e", options: ["大提琴", "低音提琴", "中提琴", "小提琴"], ans: "大提琴" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/80e7bae0073e", options: ["大鍵琴", "鋼琴", "管風琴", "豎琴"], ans: "大鍵琴" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/158d091aa270", options: ["小號", "法國號", "長號", "短笛"], ans: "小號" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/3f2d64675d8b", options: ["低音號", "長號", "法國號", "巴松管"], ans: "低音號" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/4e7348fbc450", options: ["低音管", "雙簧管", "單簧管", "英國管"], ans: "低音管" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/bcc90d12d015", options: ["長笛", "短笛", "雙簧管", "單簧管"], ans: "長笛" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/9193fc25f1b0", options: ["長號", "小號", "法國號", "低音號"], ans: "長號" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/d3d39c6525d6", options: ["馬林巴木琴", "鐵琴", "定音鼓", "鋼琴"], ans: "馬林巴木琴" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/9dc5fdb08ac0", options: ["雙簧管", "單簧管", "長笛", "低音管"], ans: "雙簧管" },
+                        { q: "這是哪種樂器？", audioSrc: "https://web.vomo.ai/notes/fdd55f5efa8f", options: ["響板", "三角鐵", "鈴鼓", "木魚"], ans: "響板" }
+                    ]
+                },
+                {
+                    id: 5, title: "第五關：經典視聽", type: "vomo",
+                    instruction: "開啟 Vomo 聽辨名曲旋律。共 10 題。",
+                    questions: [
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/665861cb403a", options: ["巴赫", "莫札特", "帕海貝爾", "海頓"], ans: "巴赫" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/65c23a3740bf", options: ["李斯特", "蕭邦", "舒伯特", "貝多芬"], ans: "李斯特" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/45e235cc6cc9", options: ["貝多芬", "莫札特", "蕭邦", "舒伯特"], ans: "貝多芬" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/3077751160b2", options: ["貝多芬", "韓德爾", "海頓", "巴赫"], ans: "貝多芬" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/28d29fe32a8c", options: ["孟德爾頌", "舒伯特", "蕭邦", "巴赫"], ans: "孟德爾頌" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/3cadb6d8e47c", options: ["韋瓦第", "巴赫", "韓德爾", "舒伯特"], ans: "韋瓦第" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/676072e4983b", options: ["海頓", "貝多芬", "巴赫", "莫札特"], ans: "海頓" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/9afc7ca9eccf", options: ["莫札特", "海頓", "貝多芬", "舒伯特"], ans: "莫札特" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/8b614a1d5ea2", options: ["舒伯特", "孟德爾頌", "蕭邦", "韋瓦第"], ans: "舒伯特" },
+                        { q: "這是誰的作品？", audioSrc: "https://web.vomo.ai/notes/5b6ad2bfe23d", options: ["韓德爾", "巴赫", "韋瓦第", "海頓"], ans: "韓德爾" }
+                    ]
+                },
+                {
+                    id: 6, title: "第六關：流行前線 (馬拉松)", type: "choice",
+                    instruction: "最終 30 題難度分級馬拉松！選項隨機化。",
+                    questions: [
+                        // Lv.1 生活經驗 (1-10)
+                        { q: "如果一首歌在 TikTok 一直出現，代表？", options: ["過時", "很紅", "很難", "沒人用"], ans: "很紅" },
+                        { q: "你在IG Reels看到同一首歌一直被用，代表？", options: ["壞掉", "流行中", "很舊", "沒人用"], ans: "流行中" },
+                        { q: "同學說某首歌「很洗腦」，意思是？", options: ["很難", "很容易記住旋律", "沒節奏", "很安靜"], ans: "很容易記住旋律" },
+                        { q: "為什麼短影音會影響音樂流行？", options: ["很慢", "傳播速度快", "沒人用", "很難"], ans: "傳播速度快" },
+                        { q: "為什麼K-pop歌曲常搭配舞蹈？", options: ["比較難", "方便模仿與分享", "沒旋律", "很長"], ans: "方便模仿與分享" },
+                        { q: "動漫歌曲容易被記住的原因是？", options: ["沒畫面", "搭配劇情", "很短", "很慢"], ans: "搭配劇情" },
+                        { q: "電影主題曲的主要功能是？", options: ["裝飾", "加強情緒與記憶點", "減少畫面", "沒作用"], ans: "加強情緒與記憶點" },
+                        { q: "遊戲音樂最重要的功能是？", options: ["讓人睡覺", "增加沉浸感", "降低難度", "沒作用"], ans: "增加沉浸感" },
+                        { q: "NewJeans 受歡迎的原因？", options: ["很難", "旋律好記＋風格年輕", "沒舞蹈", "很老"], ans: "旋律好記＋風格年輕" },
+                        { q: "IVE 的表演特色是？", options: ["朗讀", "唱跳表演", "魔術", "相聲"], ans: "唱跳表演" },
+                        // Lv.2 基礎常識 (11-20)
+                        { q: "Stray Kids 屬於？", options: ["男團", "女團", "古典", "爵士"], ans: "男團" },
+                        { q: "YOASOBI 的音樂特色？", options: ["沒歌詞", "故事性強", "很慢", "很亂"], ans: "故事性強" },
+                        { q: "原神 音樂受歡迎原因？", options: ["結合各國風格＋高品質配樂", "很吵", "沒旋律", "很短"], ans: "結合各國風格＋高品質配樂" },
+                        { q: "2024年討論度很高的 Suno AI 功能是？", options: ["生成音樂", "修照片", "打遊戲", "畫畫"], ans: "生成音樂" },
+                        { q: "台灣樂團，代表作《披星戴月的想你》是誰的歌？", options: ["五月天", "告五人", "八三夭", "理想混蛋"], ans: "告五人" },
+                        { q: "《給你一瓶魔法藥水》表達什麼情緒？", options: ["溫暖與陪伴", "憤怒", "悲傷", "驚嚇"], ans: "溫暖與陪伴" },
+                        { q: "《超級瑪利歐兄弟》庫巴情歌是？", options: ["Love Song", "Princess Peach", "Mario Theme", "Star Power"], ans: "Princess Peach" },
+                        { q: "Taylor Swift 影響力大的原因？", options: ["粉絲多＋持續創作", "不愛唱歌", "只唱古典", "沒出專輯"], ans: "粉絲多＋持續創作" },
+                        { q: "鬼滅之刃 主題曲《紅蓮華》是誰唱的？", options: ["LiSA", "Aimer", "YOASOBI", "Aimyon"], ans: "LiSA" },
+                        { q: "SPY×FAMILY 主題曲《Mixed Nuts》演唱者？", options: ["Official髭男dism", "YOASOBI", "Ado", "米津玄師"], ans: "Official髭男dism" },
+                        // Lv.3 中等難度 (21-25)
+                        { q: "我推的孩子 主題曲《Idol》演唱者是？", options: ["YOASOBI", "Ado", "LiSA", "RADWIMPS"], ans: "YOASOBI" },
+                        { q: "《肌肉魔法使》爆紅主題曲演唱者是？", options: ["Creepy Nuts", "YOASOBI", "Aimer", "King Gnu"], ans: "Creepy Nuts" },
+                        { q: "2024夏季爆紅單曲《Espresso》演唱者是？", options: ["Sabrina Carpenter", "Olivia Rodrigo", "Billie Eilish", "Taylor Swift"], ans: "Sabrina Carpenter" },
+                        { q: "Billie Eilish 在《Barbie》中演唱哪首歌？", options: ["What Was I Made For?", "Bad Guy", "Happier Than Ever", "Ocean Eyes"], ans: "What Was I Made For?" },
+                        { q: "黑神話：悟空 的配樂風格？", options: ["中國風＋史詩感", "嘻哈", "電音", "爵士"], ans: "中國風＋史詩感" },
+                        // Lv.4 專業時事 (26-30)
+                        { q: "2024年以《Supernova》引發挑戰的團體？", options: ["aespa", "IVE", "BLACKPINK", "TWICE"], ans: "aespa" },
+                        { q: "2024年以《Magnetic》手指舞爆紅的新女團？", options: ["ILLIT", "NewJeans", "LE SSERAFIM", "ITZY"], ans: "ILLIT" },
+                        { q: "蔡依林 Ugly Beauty 主題？", options: ["自我接納", "財富", "速度", "科技"], ans: "自我接納" },
+                        { q: "正在進行「Eras Tour」巡演的歌手？", options: ["Taylor Swift", "Billie Eilish", "Ariana Grande", "Doja Cat"], ans: "Taylor Swift" },
+                        { q: "Bruno Mars × Rosé 合作歌曲？", options: ["APT.", "Dynamite", "Butter", "Cupid"], ans: "APT." }
+                    ]
+                }
+            ];
+
+            const App = () => {
+                const [stage, setStage] = useState('reg'); 
+                const [userData, setUserData] = useState({ className: '', seatNumber: '' });
+                const [timeLeft, setTimeLeft] = useState(TOTAL_TIME_SECONDS);
+                const [lvlIdx, setLvlIdx] = useState(0);
+                const [qIdx, setQIdx] = useState(0);
+                const [scores, setScores] = useState([0,0,0,0,0,0]); 
+                const [feedback, setFeedback] = useState(null);
+                const [userInput, setUserInput] = useState('');
+                const [puzzlePieces, setPuzzlePieces] = useState([]);
+                const [puzzleSolved, setPuzzleSolved] = useState(false);
+                const [currentOptions, setCurrentOptions] = useState([]);
+                
+                const timerRef = useRef(null);
+                const totalQsInGame = GAME_LEVELS.reduce((acc, lvl) => acc + lvl.questions.length, 0);
+
+                useEffect(() => {
+                    if (stage === 'play') {
+                        timerRef.current = setInterval(() => {
+                            setTimeLeft(prev => (prev <= 0 ? 0 : prev - 1));
+                        }, 1000);
+                    }
+                    return () => clearInterval(timerRef.current);
+                }, [stage]);
+
+                useEffect(() => {
+                    if (stage === 'play') {
+                        const currentLvl = GAME_LEVELS[lvlIdx];
+                        const currentQ = currentLvl.questions[qIdx];
+                        if (currentQ.options) setCurrentOptions(shuffleArray(currentQ.options));
+                        if (currentLvl.id === 3) {
+                            setPuzzlePieces(Array.from({length: 9}, (_, i) => i).sort(() => Math.random() - 0.5));
+                            setPuzzleSolved(false); 
+                        }
+                    }
+                }, [stage, lvlIdx, qIdx]);
+
+                const submitAnswer = (ans) => {
+                    if (feedback) return;
+                    const isCorrect = ans.toUpperCase().trim() === GAME_LEVELS[lvlIdx].questions[qIdx].ans.toUpperCase();
+                    setFeedback(isCorrect ? 'ok' : 'err');
+                    if (isCorrect) {
+                        const newS = [...scores]; newS[lvlIdx] += POINTS_PER_Q; setScores(newS);
+                    }
+                    setTimeout(() => {
+                        setFeedback(null); setUserInput('');
+                        if (qIdx < GAME_LEVELS[lvlIdx].questions.length - 1) {
+                            setQIdx(prev => prev + 1);
+                        } else {
+                            if (lvlIdx < GAME_LEVELS.length - 1) { 
+                                setLvlIdx(prev => prev + 1); setQIdx(0); setStage('preLevel'); 
+                            } else {
+                                setStage('finish');
+                            }
+                        }
+                    }, 800);
+                };
+
+                const handlePuzzlePieceClick = (idx) => {
+                    if (puzzleSolved) return;
+                    const newPieces = [...puzzlePieces];
+                    const targetIdx = newPieces.findIndex(p => p === idx);
+                    const temp = newPieces[idx];
+                    newPieces[idx] = newPieces[targetIdx];
+                    newPieces[targetIdx] = temp;
+                    setPuzzlePieces(newPieces);
+                    if (newPieces.every((p, i) => p === i)) {
+                        setPuzzleSolved(true);
+                    }
+                };
+
+                const formatSec = (s) => {
+                    const m = Math.floor(s / 60); const sc = s % 60;
+                    return `${m}:${sc < 10 ? '0' : ''}${sc}`;
+                };
+
+                const currentSolvedCount = GAME_LEVELS.slice(0, lvlIdx).reduce((acc, l) => acc + l.questions.length, 0) + qIdx;
+
+                if (stage === 'reg') {
+                    return h('div', { className: 'min-h-screen flex items-center justify-center p-4 bg-slate-950' }, 
+                        h('div', { className: 'max-w-md w-full bg-slate-900 p-10 rounded-[3rem] border border-indigo-500 shadow-2xl text-center' }, [
+                            h('h1', { className: 'text-3xl font-black mb-10 text-indigo-100 uppercase' }, '靈魂旋律：時空音樂鎖'),
+                            h('div', { className: 'space-y-6 mb-10' }, [
+                                h('input', { type: 'text', placeholder: '班級 (如 901)', className: 'w-full bg-black border-2 border-slate-800 rounded-2xl p-4 text-center text-2xl font-bold text-white outline-none', onChange: e => setUserData({...userData, className: e.target.value}) }),
+                                h('input', { type: 'text', placeholder: '座號 (如 08)', className: 'w-full bg-black border-2 border-slate-800 rounded-2xl p-4 text-center text-2xl font-bold text-white outline-none', onChange: e => setUserData({...userData, seatNumber: e.target.value}) })
+                            ]),
+                            h('button', { onClick: () => setStage('preLevel'), disabled: !userData.className || !userData.seatNumber, className: 'w-full py-5 bg-indigo-600 rounded-3xl font-black text-2xl text-white active:scale-95 disabled:opacity-30' }, '確認身份')
+                        ])
+                    );
+                }
+
+                if (stage === 'preLevel') {
+                    return h('div', { className: 'min-h-screen flex items-center justify-center p-4 bg-slate-950' },
+                        h('div', { className: 'max-w-md w-full bg-slate-900 border-4 border-indigo-500 p-10 rounded-[3rem] text-center shadow-2xl' }, [
+                            h('h2', { className: 'text-3xl font-black mb-6 text-indigo-100 uppercase' }, GAME_LEVELS[lvlIdx].title),
+                            h('div', { className: 'bg-white/5 p-6 rounded-2xl mb-10 text-slate-300 text-sm font-sans' }, GAME_LEVELS[lvlIdx].instruction),
+                            h('button', { onClick: () => setStage('play'), className: 'w-full py-5 bg-indigo-600 text-white rounded-3xl font-black text-2xl' }, '啟動解碼')
+                        ])
+                    );
+                }
+
+                if (stage === 'play') {
+                    const currentLvl = GAME_LEVELS[lvlIdx];
+                    const currentQ = currentLvl.questions[qIdx];
+
+                    return h('div', { className: 'w-full max-w-xl space-y-4 mx-auto pt-10' }, [
+                        h('header', { className: 'flex justify-between items-center bg-slate-900/80 p-5 rounded-3xl border border-white/5 shadow-lg' }, [
+                            h('div', { className: `px-5 py-2 rounded-full border-2 ${timeLeft < 300 ? 'border-red-500 text-red-500' : 'border-emerald-500 text-emerald-500'}` }, [
+                                h('span', { className: 'text-3xl font-bold font-mono' }, formatSec(timeLeft))
+                            ]),
+                            h('p', { className: 'text-amber-400 text-2xl font-black italic' }, `${scores.reduce((a,b)=>a+b,0)} pts`)
+                        ]),
+
+                        h('div', { className: `relative bg-white text-slate-900 p-8 rounded-[4rem] shadow-2xl transition-all ${feedback?'ring-[15px] '+(feedback==='ok'?'ring-emerald-400':'ring-red-500'):''}` }, [
+                            h('div', { className: 'text-center mb-4' }, h('span', { className: 'bg-slate-100 px-3 py-1 rounded-full text-[10px] font-black text-slate-500 uppercase' }, `Quest ${qIdx+1} / ${currentLvl.questions.length}`)),
+                            
+                            // 第一關
+                            lvlIdx === 0 && h('div', { className: 'space-y-6' }, [
+                                h('div', { className: 'flex items-center justify-center gap-6 bg-slate-50 p-4 rounded-3xl border border-slate-100' }, [
+                                    h('img', { src: currentQ.nImg, className: 'h-20 w-20 object-contain' }),
+                                    h('div', { className: 'text-3xl font-black text-slate-200' }, '+'),
+                                    h('img', { src: currentQ.fImg, className: 'h-32 w-20 object-contain' })
+                                ]),
+                                h('input', { type: 'text', value: userInput, placeholder: '輸入解碼密鑰', className: 'w-full bg-slate-100 border-4 border-slate-200 rounded-3xl p-5 text-center text-4xl font-black outline-none text-indigo-900 uppercase font-mono', onChange: e => setUserInput(e.target.value.toUpperCase()), onKeyPress: e => e.key==='Enter' && submitAnswer(userInput) }),
+                                h('button', { onClick: () => submitAnswer(userInput), className: 'w-full py-5 bg-indigo-600 text-white rounded-2xl font-black text-xl' }, '提交答案')
+                            ]),
+
+                            // 第二關
+                            lvlIdx === 1 && h('div', { className: 'space-y-6 text-center' }, [
+                                h('h2', { className: 'text-xl font-bold mb-4 text-slate-700' }, currentQ.q),
+                                h('div', { className: 'h-64 w-full bg-slate-50 rounded-3xl border-4 border-slate-100 flex items-center justify-center p-2' }, h('img', { src: currentQ.iImg, className: 'max-h-full max-w-full object-contain rounded-xl' }))
+                            ]),
+
+                            // 第三關 (鎖定邏輯)
+                            lvlIdx === 2 && h('div', { className: 'space-y-6 text-center' }, [
+                                h('div', { className: 'grid grid-cols-3 gap-1 w-64 mx-auto bg-slate-200 p-2 rounded-xl border-4 border-slate-300' }, puzzlePieces.map((piece, i) => 
+                                    h('div', { key: i, onClick: () => handlePuzzlePieceClick(i), className: `aspect-square cursor-pointer border-2 overflow-hidden bg-slate-300 ${piece===i?'border-emerald-500 ring-2 ring-emerald-100':''}`, style: { backgroundImage: `url('${currentQ.img}')`, backgroundSize: '300% 300%', backgroundPosition: `${(piece % 3) * 50}% ${Math.floor(piece / 3) * 50}%` } }, piece !== i && h('div', { className: 'bg-black/40 w-full h-full flex items-center justify-center text-white font-black text-2xl' }, i + 1))
+                                )),
+                                !puzzleSolved ? h('p', { className: 'text-indigo-600 font-bold animate-pulse mt-4' }, '⚠️ 請先完成拼圖以解鎖題目') : 
+                                h('div', { className: 'animate-in zoom-in duration-500 space-y-4' }, [
+                                    h('div', { className: 'bg-indigo-50 p-5 rounded-[2rem] border-2 border-indigo-100 text-slate-700 italic text-sm' }, `「${currentQ.story}」`),
+                                    h('h2', { className: 'text-xl font-bold text-center text-slate-800' }, currentQ.q)
+                                ])
+                            ]),
+
+                            // 第四、五關 (Vomo 外部鏈結)
+                            (lvlIdx === 3 || lvlIdx === 4) && h('div', { className: 'flex flex-col items-center space-y-6 mb-8 text-center' }, [
+                                h('h2', { className: 'text-xl font-bold px-4 text-slate-700 font-sans' }, currentQ.q),
+                                h('div', { className: 'w-full p-8 bg-slate-50 rounded-[3rem] border-4 border-indigo-100 shadow-inner flex flex-col items-center gap-6' }, [
+                                    h('div', { style: { fontSize: '3rem' } }, '🎧'),
+                                    h('button', { 
+                                        onClick: () => window.open(currentQ.audioSrc, '_blank'),
+                                        className: 'w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold text-lg hover:bg-indigo-700 flex items-center justify-center gap-3'
+                                    }, '🎵 開啟音訊頻譜 (聽辨)')
+                                ]),
+                                h('p', { className: 'text-[10px] text-emerald-600 font-bold italic' }, '※ 在新分頁聽完後請切換回此處選擇答案')
+                            ]),
+
+                            lvlIdx === 5 && h('h2', { className: 'text-xl font-bold mb-8 text-center text-slate-800 leading-snug px-4 font-sans' }, currentQ.q),
+
+                            (currentLvl.type !== 'input' && (lvlIdx !== 2 || puzzleSolved)) && h('div', { className: 'grid grid-cols-2 gap-4 mt-8 px-2' }, currentOptions.map(o => 
+                                h('button', { key: o, onClick: () => submitAnswer(o), className: 'py-5 px-3 rounded-2xl font-bold text-lg transition-all shadow-md active:scale-95 border-2 bg-slate-50 text-slate-800 border-slate-100 hover:border-indigo-400' }, o)
+                            )),
+
+                            feedback && h('div', { className: `absolute inset-0 rounded-[4rem] flex flex-col items-center justify-center z-50 ${feedback==='ok'?'bg-emerald-500/95' : 'bg-red-500/95'}` }, [
+                                h('div', { style: { fontSize: '5rem' } }, feedback === 'ok' ? '✅' : '❌'),
+                                h('p', { className: 'text-white font-black text-2xl mt-4 uppercase italic font-sans' }, feedback === 'ok' ? 'SUCCESS' : 'DENIED')
+                            ])
+                        ]),
+                        h('div', { className: 'bg-slate-900 h-4 rounded-full overflow-hidden border border-white/10 mt-4 p-1 shadow-inner' }, h('div', { className: 'h-full bg-gradient-to-r from-emerald-400 via-indigo-500 to-purple-600 transition-all duration-1000 rounded-full', style: { width: `${(currentSolvedCount / totalQsInGame) * 100}%` } }))
+                    ]);
+                }
+
+                if (stage === 'finish') {
+                    return h('div', { className: 'bg-slate-900/90 backdrop-blur-2xl p-12 rounded-[4rem] shadow-2xl border-2 border-indigo-500/20 text-center max-w-2xl w-full mx-auto mt-20 font-sans' }, [
+                        h('div', { className: 'bg-indigo-600 text-white px-12 py-3 rounded-full font-black text-4xl mb-12 inline-block transform -rotate-2' }, '解密成功'),
+                        h('h2', { className: 'text-7xl font-black mb-10 italic bg-clip-text text-transparent bg-gradient-to-br from-indigo-300 via-white to-purple-300 uppercase leading-none' }, 'Music Master'),
+                        h('p', { className: 'text-3xl font-black text-indigo-100 border-b-4 border-indigo-500/50 pb-2 inline-block mb-10' }, `${userData.className} / NO.${userData.seatNumber}`),
+                        h('div', { className: 'grid grid-cols-2 gap-8 mb-12' }, [
+                            h('div', { className: 'bg-black/40 p-8 rounded-[2.5rem] border-2 border-indigo-500/20 shadow-inner' }, [
+                                h('p', { className: 'text-xs text-indigo-400 font-black mb-2 uppercase' }, 'SCORE'),
+                                h('p', { className: 'text-7xl font-black text-white italic' }, scores.reduce((a,b)=>a+b,0))
+                            ]),
+                            h('div', { className: 'bg-black/40 p-8 rounded-[2.5rem] border-2 border-indigo-500/20 shadow-inner' }, [
+                                h('p', { className: 'text-xs text-indigo-400 font-black mb-2 uppercase' }, 'TIME'),
+                                h('p', { className: 'text-7xl font-black text-white italic' }, `${Math.floor((TOTAL_TIME_SECONDS - timeLeft)/60)}m`)
+                            ])
+                        ]),
+                        h('button', { onClick: () => window.location.reload(), className: 'w-full py-6 bg-white text-slate-950 rounded-[2rem] font-black text-2xl hover:bg-indigo-50 transition-all' }, '重新挑戰')
+                    ]);
+                }
+            };
+
+            const root = ReactDOM.createRoot(document.getElementById('root'));
+            root.render(h(App));
+        };
+    </script>
+</body>
+</html>
